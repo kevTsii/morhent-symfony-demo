@@ -28,3 +28,24 @@ test:
 		echo "==> $$app"; \
 		$(EXEC) $$app bin/phpunit; \
 	done
+
+APPS := morhent flottesimu navettesimu
+DC_EXEC := docker compose exec -T -u $$(id -u):$$(id -g)
+
+.PHONY: cs cs-check
+
+## Corrige le style dans les trois apps
+cs:
+	@for app in $(APPS); do \
+		echo "==> $$app"; \
+		$(DC_EXEC) $$app vendor/bin/php-cs-fixer fix || exit 1; \
+	done
+
+## Vérifie le style sans rien modifier (comme la CI)
+cs-check:
+	@status=0; \
+	for app in $(APPS); do \
+		echo "==> $$app"; \
+		$(DC_EXEC) $$app vendor/bin/php-cs-fixer check --diff || status=1; \
+	done; \
+	exit $$status
