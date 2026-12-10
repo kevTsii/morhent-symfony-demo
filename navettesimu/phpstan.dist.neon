@@ -1,8 +1,10 @@
 parameters:
-    level: 6
+    level: 9
+    phpVersion: 80400
+    tmpDir: var/cache/phpstan
+
     paths:
-        - bin/
-        - config/
-        - public/
-        - src/
-        - tests/
+        - src
+
+    symfony:
+        containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml

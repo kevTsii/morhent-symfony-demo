@@ -1,8 +1,20 @@
 parameters:
-    level: 6
+    level: 9
+    phpVersion: 80400
+    tmpDir: var/cache/phpstan
+
     paths:
         - bin/
         - config/
         - public/
         - src/
         - tests/
+
+    excludePaths:
+        - tests/phpstan/*
+
+    symfony:
+        containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml
+
+    doctrine:
+        objectManagerLoader: tests/phpstan/object-manager.php

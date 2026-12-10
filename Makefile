@@ -31,8 +31,9 @@ test:
 
 APPS := morhent flottesimu navettesimu
 DC_EXEC := docker compose exec -T -u $$(id -u):$$(id -g)
+PHPSTAN_TARGETS := $(addprefix phpstan-,$(APPS))
 
-.PHONY: cs cs-check
+.PHONY: cs cs-check phpstan $(PHPSTAN_TARGETS) simule-push
 
 ## Corrige le style dans les trois apps
 cs:
@@ -49,3 +50,13 @@ cs-check:
 		$(DC_EXEC) $$app vendor/bin/php-cs-fixer check --diff || status=1; \
 	done; \
 	exit $$status
+
+phpstan: $(PHPSTAN_TARGETS)
+
+$(PHPSTAN_TARGETS): phpstan-%:
+	$(DC_EXEC) $* php bin/console cache:warmup --env=dev
+	$(DC_EXEC) $* vendor/bin/phpstan analyse --memory-limit=1G
+
+lint: cs-check phpstan
+
+simule-push: lint test
