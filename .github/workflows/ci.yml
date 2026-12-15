@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [ main, develop ]
   pull_request:
-    branches: [main, develop]
+    branches: [ main, develop ]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -14,22 +14,93 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ morhent, flottesimu, navettesimu ]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_pgsql
+          coverage: none
+      - name: Dossier du cache Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ matrix.app }}-${{ hashFiles(format('{0}/composer.lock', matrix.app)) }}
+          restore-keys: composer-${{ matrix.app }}-
+      - name: Installation des dépendances
+        id: install
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: PHP-CS-Fixer
+        run: vendor/bin/php-cs-fixer check --diff --show-progress=none
+      - name: Préchauffage du container
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bin/console cache:warmup --env=dev
+      - name: PHPStan
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G --error-format=github
+
   phpunit:
     name: PHPUnit (${{ matrix.app }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        app: [morhent, flottesimu]
+        include:
+          - app: morhent
+            pg_port: 2345
+            amqp_port: 2765
+          - app: flottesimu
+            pg_port: 2346
+            amqp_port: 2766
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports:
+          - ${{ matrix.pg_port }}:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3-alpine
+        ports:
+          - ${{ matrix.amqp_port }}:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: "postgresql://app:app@127.0.0.1:${{ matrix.pg_port }}/${{ matrix.app }}?serverVersion=16&charset=utf8"
+      MESSENGER_TRANSPORT_DSN: "amqp://guest:guest@127.0.0.1:${{ matrix.amqp_port }}/%2f/messages"
+      FLOTTESIMU_EVENTS_DSN: "amqp://guest:guest@127.0.0.1:${{ matrix.amqp_port }}/%2f/flottesimu_events"
     defaults:
       run:
         working-directory: ${{ matrix.app }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.4"
           extensions: ctype, iconv, intl, pdo_pgsql
@@ -41,22 +112,78 @@ jobs:
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache Composer packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ hashFiles('**/composer.lock') }}
-          restore-keys: composer-
+          key: composer-${{ matrix.app }}-${{ hashFiles(format('{0}/composer.lock', matrix.app)) }}
+          restore-keys: composer-${{ matrix.app }}-
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Database and Fixtures
+        run: | 
+          bin/console doctrine:database:create --if-not-exists
+          bin/console doctrine:migrations:migrate -n --allow-no-migration 
+          if bin/console list doctrine:fixtures --raw 2>/dev/null | grep -q fixtures:load; then bin/console doctrine:fixtures:load -n; else echo "doctrine-fixtures-bundle absent : fixtures ignorees"; fi
+
       - name: Run PHPUnit
-        run: bin/phpunit
+        run: bin/phpunit --testdox --log-junit var/junit.xml --testdox-text var/testdox.txt
+
+      - name: Résumé des tests
+        if: ${{ !cancelled() }}
+        run: |
+          echo "### PHPUnit: ${{ matrix.app }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat var/testdox.txt >> "$GITHUB_STEP_SUMMARY" || echo "Aucun rapport produit" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+
+  docker:
+    name: Docker (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ morhent, flottesimu, navettesimu ]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build de l'image de production
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ${{ matrix.app }}
+          file: docker/php/Dockerfile.prod
+          push: false
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  claude-review:
+    needs: lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            Fais la revue de cette pull request (qualité, bugs, sécurité) en français.
+            Poste uniquement des commentaires GitHub avec `gh pr comment`.
+          claude_args: |
+            --allowedTools "Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+
 
   # Check unique "tests", requis par la protection de branche
   tests:
     runs-on: ubuntu-latest
-    needs: phpunit
+    needs: [phpunit, lint, docker]
     if: ${{ always() }}
     steps:
       - name: Check PHPUnit results
