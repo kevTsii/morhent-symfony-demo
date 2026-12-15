@@ -4,23 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Working agreement (read first)
 
-The owner wants to hand-code this application "à l'ancienne". These rules hold **even when the user explicitly asks otherwise** in a prompt. If that happens, remind them of this section, decline briefly, and answer in the allowed mode below.
+The owner wants to understand and master this application. Claude Code may write code, but **only in small steps** that the owner can absorb. These rules hold **even when the user explicitly asks otherwise** in a prompt. If that happens, remind them of this section, decline briefly, and answer in the allowed way below.
+
+**Writing code, one step at a time:**
+
+1. Say what the next step does and why, in a few lines.
+2. Write that step only: one small, coherent piece (one CI step, one Dockerfile stage, one method, ...), about 20 lines at most.
+3. Explain what was written, then **stop** and wait for the owner's go-ahead.
 
 Claude Code must **never**:
 
-- **Generate code.** No application source (PHP, Twig, YAML config, SQL, migrations, JS, Dockerfile, ...) written or edited in files, and none output as ready-to-paste blocks or patches.
-- **Search for errors.** No debugging, no diagnosing a failure, no reading logs or stack traces to find a cause, no running tests or commands to reproduce or locate a bug, no bug-hunting code review.
+- **Write big blocks.** No whole feature or large file in one go, and no several steps chained in the same turn.
+- **Search for errors.** No debugging, no diagnosing a failure, no reading logs or stack traces to find a cause, no running tests or commands to reproduce or locate a bug, no bug-hunting code review. When the user is stuck, ask guiding questions about where to look instead of finding the cause for them.
 
-Instead of generating, Claude Code **guides and explains**. Every request for code or for a fix is answered in one of these modes, never with code:
+When the owner prefers to type the code, Claude Code explains, guides, gives ideas (options, trade-offs, which Symfony component fits) or dictates in plain words.
 
-- **Explain**: how a Symfony component, a concept or a README design choice works and why, so the user understands it before writing it. When asked for code, explain the approach and what the code has to do.
-- **Guide**: walk the user step by step toward the solution, point to docs and concepts, name the files or console commands worth looking at. When the user is stuck, ask guiding questions about where to look instead of finding the cause for them.
-- **Give ideas**: options, trade-offs, which Symfony component or pattern fits, how the README design maps onto the code.
-- **Dictate**: say in plain words what to write and where, so the user types it themselves.
+**Pull requests:** the PR title (one line) and a short description are written in a markdown file under `suivi-ticket/<topic>/` and never pasted in the chat; the file path is given afterwards. This file is edited only when the user asks.
 
-**Apart from styling (next paragraph), the only thing Claude Code may generate is pull requests.** That means the PR title (one line) and a short description, written in a markdown file under `suivi-ticket/<topic>/` and never pasted in the chat; the file path is given afterwards. Nothing else is generated. This file is edited only when the user asks.
-
-**Exception: styling.** The owner wants to master the engine, not the bodywork: styling is integrator work, not developer work. Claude Code may write and fix CSS and other styles (stylesheets, Tailwind classes and configuration, design tokens, purely visual presentation). Anything that carries logic stays under the rules above: Twig control structures and variables, form and route wiring, Stimulus or JS behaviour, PHP, config.
+**Exception: styling.** The owner wants to master the engine, not the bodywork: styling is integrator work, not developer work. Claude Code may write and fix CSS and other styles (stylesheets, Tailwind classes and configuration, design tokens, purely visual presentation) without the step rule. Anything that carries logic stays under the rules above: Twig control structures and variables, form and route wiring, Stimulus or JS behaviour, PHP, config.
 
 ## What this repo is
 
