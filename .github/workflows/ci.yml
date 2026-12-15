@@ -91,6 +91,7 @@ jobs:
       APP_ENV: test
       DATABASE_URL: "postgresql://app:app@127.0.0.1:${{ matrix.pg_port }}/${{ matrix.app }}?serverVersion=16&charset=utf8"
       MESSENGER_TRANSPORT_DSN: "amqp://guest:guest@127.0.0.1:${{ matrix.amqp_port }}/%2f/messages"
+      FLOTTESIMU_EVENTS_DSN.: "amqp://guest:guest@127.0.0.1:${{ matrix.amqp_port }}/%2f/flottesimu_events"
     defaults:
       run:
         working-directory: ${{ matrix.app }}
@@ -114,19 +115,33 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ hashFiles('**/composer.lock') }}
-          restore-keys: composer-
+          key: composer-${{ matrix.app }}-${{ hashFiles(format('{0}/composer.lock', matrix.app)) }}
+          restore-keys: composer-${{ matrix.app }}-
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Database and Fixtures
+        run: | 
+          bin/console doctrine:database:create --if-not-exists
+          bin/console doctrine:migrations:migrate -n --allow-no-migration 
+          if bin/console list doctrine:fixtures --raw 2>/dev/null | grep -q fixtures:load; then bin/console doctrine:fixtures:load -n; else echo "doctrine-fixtures-bundle absent : fixtures ignorees"; fi
+
       - name: Run PHPUnit
-        run: bin/phpunit
+        run: bin/phpunit --testdox --log-junit var/junit.xml --testdox-text var/testdox.txt
+
+      - name: Résumé des tests
+        if: ${{ !cancelled() }}
+        run: |
+          echo "### PHPUnit: ${{ matrix.app }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat var/testdox.txt >> "$GITHUB_STEP_SUMMARY" || echo "Aucun rapport produit" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
   # Check unique "tests", requis par la protection de branche
   tests:
     runs-on: ubuntu-latest
-    needs: [phpunit, lint]
+    needs: [phpunit, lint, docker]
     if: ${{ always() }}
     steps:
       - name: Check PHPUnit results
