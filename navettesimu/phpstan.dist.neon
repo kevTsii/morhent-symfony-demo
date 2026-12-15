@@ -1,0 +1,10 @@
+parameters:
+    level: 9
+    phpVersion: 80400
+    tmpDir: var/cache/phpstan
+
+    paths:
+        - src
+
+    symfony:
+        containerXmlPath: var/cache/dev/App_KernelDevDebugContainer.xml
