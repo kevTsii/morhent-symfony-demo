@@ -1,5 +1,7 @@
 # Morhent : vendre au-dessus d'un logiciel tiers, et tout annuler proprement quand ça casse
 
+[![CI](https://github.com/kevTsii/morhent-symfony-demo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kevTsii/morhent-symfony-demo/actions/workflows/ci.yml)
+
 Morhent est une application de démonstration. Elle montre comment construire un site de réservation et un back-office **au-dessus d'un logiciel métier existant qui fait foi**, sans dupliquer ses données, et comment **annuler automatiquement** une réservation en plusieurs étapes quand l'une d'elles échoue (saga avec compensation).
 
 - **Démo en ligne** : [https://à-faire]<domaine>
